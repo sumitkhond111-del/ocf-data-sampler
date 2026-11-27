@@ -10,17 +10,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 from typing_extensions import override
 
-NWP_PROVIDERS = [
-    "ukv",
-    "ecmwf",
-    "mo_global",
-    "gfs",
-    "icon_eu",
-    "cloudcasting",
-    "gencast",
-    "fgn",
-]
-
 
 class Base(BaseModel):
     """Pydantic Base model where no extras can be added."""
@@ -254,13 +243,6 @@ class NWP(TimeWindowMixin, DropoutMixin, SpatialWindowMixin, NormalisationConsta
                 f"be present in 'channels'. Extra values found: {invalid_channels}",
             )
         return self
-
-    @field_validator("provider")
-    def validate_provider(cls, v: str) -> str:
-        """Validator for 'provider'."""
-        if v.lower() not in NWP_PROVIDERS:
-            raise OSError(f"NWP provider {v} is not in {NWP_PROVIDERS}")
-        return v
 
 
     @model_validator(mode="after")

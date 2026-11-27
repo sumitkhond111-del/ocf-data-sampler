@@ -18,6 +18,7 @@ from ocf_data_sampler.load.utils import (
     get_xr_data_array_from_xr_dataset,
     make_spatial_coords_increasing,
 )
+from ocf_data_sampler.select.geospatial import find_coord_system
 
 _log = logging.getLogger(__name__)
 
@@ -110,6 +111,24 @@ def open_cloudcasting(zarr_path: str | list[str]) -> xr.DataArray:
 
     # Copy the area attribute if missing
     if "area" not in da.attrs:
+        da.attrs["area"] = json.dumps(ds.attrs["area"])
+
+    return da
+
+
+def open_schema_nwp(zarr_path: str | list[str], public: bool = False) -> xr.DataArray:
+    """Opens any NWP Zarr dataset adhering to the standard schema by auto-detecting coords."""
+    ds = open_zarr_paths(zarr_path, time_dim="init_time_utc", public=public, backend="tensorstore")
+    rename_map = {
+        "init_time": "init_time_utc",
+        "variable": "channel",
+    }
+    ds = ds.rename({k: v for k, v in rename_map.items() if k in ds.coords})
+
+    coord_system, x_coord, y_coord = find_coord_system(ds)
+    da = _open_regular_grid_nwp(ds, x_coord=x_coord, y_coord=y_coord)
+
+    if coord_system == "geostationary" and "area" not in da.attrs and "area" in ds.attrs:
         da.attrs["area"] = json.dumps(ds.attrs["area"])
 
     return da

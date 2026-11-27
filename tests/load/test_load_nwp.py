@@ -163,3 +163,26 @@ def test_load_ecmwf_bad_dtype_longitude(tmp_path):
     bad_array.to_zarr(zarr_path)
     with pytest.raises(TypeError, match="'longitude' for ecmwf should be floating"):
         open_nwp(zarr_path=zarr_path, provider="ecmwf")
+
+
+def test_load_custom_provider_schema(tmp_path):
+    """Test schema-based NWP loading works with custom or omitted provider."""
+    zarr_path = tmp_path / "custom_nwp.zarr"
+    custom_array = DataArray(
+        np.random.rand(1, 1, 1, 2, 2).astype(np.float32),
+        dims=("init_time_utc", "step", "channel", "longitude", "latitude"),
+        coords={
+            "init_time_utc": [np.datetime64("2023-01-01")],
+            "step": [np.timedelta64(1, "h")],
+            "channel": ["t"],
+            "longitude": np.array([0.0, 1.0], dtype=np.float32),
+            "latitude": np.array([50.0, 51.0], dtype=np.float32),
+        },
+    )
+    custom_array.to_zarr(zarr_path)
+
+    da_custom = open_nwp(zarr_path=zarr_path, provider="my_new_nwp")
+    assert da_custom.dims == ("init_time_utc", "step", "channel", "longitude", "latitude")
+
+    da_none = open_nwp(zarr_path=zarr_path, provider=None)
+    assert da_none.dims == ("init_time_utc", "step", "channel", "longitude", "latitude")

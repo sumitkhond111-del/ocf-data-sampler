@@ -10,9 +10,11 @@ from ocf_data_sampler.load.nwp.loaders import (
     open_cloudcasting,
     open_gfs,
     open_icon_eu,
+    open_schema_nwp,
     open_standard_lat_long_grid,
     open_ukv,
 )
+from ocf_data_sampler.select.geospatial import find_coord_system
 
 _OPEN_NWP_FUNCTIONS: dict[str, Callable[..., xr.DataArray]] = {
     "ukv": open_ukv,
@@ -26,22 +28,23 @@ _OPEN_NWP_FUNCTIONS: dict[str, Callable[..., xr.DataArray]] = {
 }
 
 
-def _validate_nwp_data(data_array: xr.DataArray, provider: str) -> None:
+def _validate_nwp_data(data_array: xr.DataArray, provider: str | None = None) -> None:
     """Validates the structure and data types of a loaded NWP DataArray.
 
     This helper function is extracted to keep the main `open_nwp` function clean.
 
     Args:
         data_array: The xarray.DataArray to validate.
-        provider: The NWP provider name.
+        provider: Optional NWP provider name (used for error context).
 
     Raises:
         TypeError: If the data or any coordinate has an unexpected dtype.
         ValueError: If a required coordinate is missing.
     """
+    provider_label = provider or "nwp"
     if not np.issubdtype(data_array.dtype, np.number):
         raise TypeError(
-            f"NWP data for {provider} should be numeric, not {data_array.dtype}",
+            f"NWP data for {provider_label} should be numeric, not {data_array.dtype}",
         )
 
     common_expected_dtypes = {
@@ -49,21 +52,17 @@ def _validate_nwp_data(data_array: xr.DataArray, provider: str) -> None:
         "step": np.timedelta64,
     }
 
-    geographic_spatial_dtypes = {
-        "latitude": np.floating,
-        "longitude": np.floating,
-    }
-
-    provider_specific_spatial_dtypes = {
-        "ecmwf": geographic_spatial_dtypes,
-        "icon-eu": geographic_spatial_dtypes,
-        "gfs": geographic_spatial_dtypes,
-        "mo_global": geographic_spatial_dtypes,
-        "ukv": {
+    coord_system, _, _ = find_coord_system(data_array)
+    coord_system_spatial_dtypes = {
+        "lon_lat": {
+            "latitude": np.floating,
+            "longitude": np.floating,
+        },
+        "osgb": {
             "x_osgb": np.number,
             "y_osgb": np.number,
         },
-        "cloudcasting": {
+        "geostationary": {
             "x_geostationary": np.floating,
             "y_geostationary": np.floating,
         },
@@ -71,12 +70,12 @@ def _validate_nwp_data(data_array: xr.DataArray, provider: str) -> None:
 
     expected_dtypes = {
         **common_expected_dtypes,
-        **provider_specific_spatial_dtypes.get(provider, {}),
+        **coord_system_spatial_dtypes[coord_system],
     }
 
     for coord, expected_dtype in expected_dtypes.items():
         if coord not in data_array.coords:
-            raise ValueError(f"Coordinate '{coord}' missing for provider '{provider}'")
+            raise ValueError(f"Coordinate '{coord}' missing for provider '{provider_label}'")
 
         actual_dtype = data_array.coords[coord].dtype
 
@@ -87,7 +86,7 @@ def _validate_nwp_data(data_array: xr.DataArray, provider: str) -> None:
                 expected_name_str = expected_dtype.__name__
 
             err_msg = (
-                f"'{coord}' for {provider} should be {expected_name_str}, "
+                f"'{coord}' for {provider_label} should be {expected_name_str}, "
                 f"not {actual_dtype.name}"
             )
             raise TypeError(err_msg)
@@ -95,28 +94,26 @@ def _validate_nwp_data(data_array: xr.DataArray, provider: str) -> None:
 
 def open_nwp(
     zarr_path: str | list[str],
-    provider: str,
+    provider: str | None = None,
     public: bool = False,
 ) -> xr.DataArray:
     """Opens NWP zarr and validates its structure and data types.
 
     Args:
         zarr_path: path to the zarr file
-        provider: NWP provider
-        public: Whether the data is public or private (only for GFS)
+        provider: Optional NWP provider name
+        public: Whether the data is public or private
     """
-    provider = provider.lower()
+    normalized_provider = provider.lower() if provider is not None else None
 
-    if provider not in _OPEN_NWP_FUNCTIONS:
-        supported = ", ".join(sorted(_OPEN_NWP_FUNCTIONS.keys()))
-        raise ValueError(f"Unknown provider: {provider!r}. Supported: {supported}")
+    if normalized_provider in _OPEN_NWP_FUNCTIONS:
+        opener = _OPEN_NWP_FUNCTIONS[normalized_provider]
+        kwargs: dict = {"zarr_path": zarr_path}
+        if normalized_provider == "gfs" and public:
+            kwargs["public"] = True
+        data_array = opener(**kwargs)
+    else:
+        data_array = open_schema_nwp(zarr_path=zarr_path, public=public)
 
-    opener = _OPEN_NWP_FUNCTIONS[provider]
-
-    kwargs = {"zarr_path": zarr_path}
-    if provider == "gfs" and public:
-        kwargs["public"] = True
-
-    data_array = opener(**kwargs)
-    _validate_nwp_data(data_array, provider)
+    _validate_nwp_data(data_array, normalized_provider)
     return data_array

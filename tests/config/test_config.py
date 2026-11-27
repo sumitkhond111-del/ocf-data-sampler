@@ -59,14 +59,11 @@ def test_incorrect_interval_end_minutes(config_filename):
         _validate_configuration(configuration)
 
 
-def test_incorrect_nwp_provider(config_filename):
-    """
-    Check an unexpected nwp provider causes error
-    """
+def test_custom_nwp_provider(config_filename):
+    """Check that custom NWP provider metadata strings are accepted."""
     configuration, provider = _load_config_and_provider(config_filename)
-    configuration.input_data.nwp[provider].provider = "unexpected_provider"
-    with pytest.raises(Exception, match="NWP provider"):
-        _validate_configuration(configuration)
+    configuration.input_data.nwp[provider].provider = "custom_provider"
+    _validate_configuration(configuration)
 
 
 def test_incorrect_dropout(config_filename):
