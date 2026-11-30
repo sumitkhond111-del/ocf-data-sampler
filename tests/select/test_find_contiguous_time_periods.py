@@ -54,6 +54,39 @@ def test_find_contiguous_t0_periods():
     assert periods.equals(expected_results)
 
 
+def test_find_contiguous_t0_periods_exact_window():
+    t0 = pd.Timestamp("2026-10-08 12:00")
+    res = pd.Timedelta("30min")
+    interval_start = pd.Timedelta("-120min")
+    interval_end = pd.Timedelta("480min")
+
+    datetimes = pd.date_range(t0 + interval_start, t0 + interval_end, freq=res, unit="ns")
+    periods = find_contiguous_t0_periods(
+        datetimes=datetimes,
+        interval_start=interval_start,
+        interval_end=interval_end,
+        time_resolution=res,
+    )
+    expected = construct_time_periods_df(start_dt=["2026-10-08 12:00"], end_dt=["2026-10-08 12:00"])
+    assert periods.equals(expected)
+
+
+def test_find_contiguous_t0_periods_single_timestamp_window():
+    t0 = pd.Timestamp("2026-10-08 12:00")
+    res = pd.Timedelta("30min")
+    zero = pd.Timedelta(0)
+
+    datetimes = pd.DatetimeIndex([t0], dtype="datetime64[ns]")
+    periods = find_contiguous_t0_periods(
+        datetimes=datetimes,
+        interval_start=zero,
+        interval_end=zero,
+        time_resolution=res,
+    )
+    expected = construct_time_periods_df(start_dt=["2026-10-08 12:00"], end_dt=["2026-10-08 12:00"])
+    assert periods.equals(expected)
+
+
 def test_find_contiguous_t0_periods_nwp():
     # These are the expected results of the test
     exp_res1 = construct_time_periods_df(

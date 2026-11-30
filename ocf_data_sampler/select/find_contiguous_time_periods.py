@@ -17,7 +17,7 @@ def find_contiguous_time_periods(
 
     Args:
       datetimes: pd.DatetimeIndex. Must be sorted.
-      min_seq_length: Sequences of min_seq_length or shorter will be discarded.
+      min_seq_length: Sequences shorter than min_seq_length will be discarded.
       max_gap_duration: If any pair of consecutive `datetimes` is more than `max_gap_duration`
         apart, then this pair of `datetimes` will be considered a "gap" between two contiguous
         sequences.
@@ -29,8 +29,8 @@ def find_contiguous_time_periods(
     # Sanity checks.
     if len(datetimes) == 0:
         raise ValueError("No datetimes to use")
-    if min_seq_length <= 1:
-        raise ValueError(f"{min_seq_length=} must be greater than 1")
+    if min_seq_length < 1:
+        raise ValueError(f"{min_seq_length=} must be at least 1")
     check_time_unique_increasing(datetimes)
 
     # Find indices of gaps larger than max_gap:
@@ -50,7 +50,7 @@ def find_contiguous_time_periods(
     start_i = 0
     for next_start_i in segment_boundaries:
         n_timesteps = next_start_i - start_i
-        if n_timesteps > min_seq_length:
+        if n_timesteps >= min_seq_length:
             end_i = next_start_i - 1
             periods.append([datetimes[start_i], datetimes[end_i]])
         start_i = next_start_i
